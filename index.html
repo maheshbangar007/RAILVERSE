@@ -650,17 +650,30 @@ main{width:100%;max-width:1800px;margin:auto;overflow:hidden}
     <button class="swaplink" onclick="swap()">⇄ &nbsp;Swap</button>
   </div>
 
+  <datalist id="railStations">
+    <option value="Pune (PUNE)"></option><option value="Mumbai CSMT (CSMT)"></option>
+    <option value="Mumbai Central (MMCT)"></option><option value="Dadar (DR)"></option>
+    <option value="Thane (TNA)"></option><option value="Lonavala (LNL)"></option>
+    <option value="Nashik Road (NK)"></option><option value="Nagpur (NGP)"></option>
+    <option value="Solapur (SUR)"></option><option value="Kolhapur (KOP)"></option>
+    <option value="Sangli (SLI)"></option><option value="Satara (STR)"></option>
+    <option value="New Delhi (NDLS)"></option><option value="Howrah Junction (HWH)"></option>
+    <option value="Bengaluru City (SBC)"></option><option value="Chennai Central (MAS)"></option>
+    <option value="Hyderabad Deccan (HYB)"></option><option value="Ahmedabad (ADI)"></option>
+    <option value="Goa Madgaon (MAO)"></option>
+  </datalist>
+
   <div class="fields">
     <div class="field">
       <label>From</label>
-      <input id="from" value="Pune (PUNE)" placeholder="City or station">
+      <input id="from" value="Pune (PUNE)" placeholder="Search station" list="railStations" autocomplete="off">
     </div>
 
     <div class="swap">⇄</div>
 
     <div class="field">
       <label>To</label>
-      <input id="to" value="Mumbai CSMT (CSMT)" placeholder="Destination">
+      <input id="to" value="Mumbai CSMT (CSMT)" placeholder="Search station" list="railStations" autocomplete="off">
     </div>
 
     <div class="field">
@@ -874,7 +887,7 @@ function swap(){
 }
 
 function stationCode(value){
-  const match=value.match(/\\(([A-Za-z0-9]{2,6})\\)/);
+  const match=value.match(/\(([A-Za-z0-9]{2,6})\)/);
   return match ? match[1].toUpperCase() : value.trim().toUpperCase();
 }
 
