@@ -873,27 +873,75 @@ function swap(){
   [a.value,b.value]=[b.value,a.value];
 }
 
-function findTrains(){
-  const a=document.getElementById('from').value.trim();
-  const b=document.getElementById('to').value.trim();
+function stationCode(value){
+  const match=value.match(/\\(([A-Za-z0-9]{2,6})\\)/);
+  return match ? match[1].toUpperCase() : value.trim().toUpperCase();
+}
 
-  if(!a||!b){
-    toast('Please enter both stations.');
+function showTrainResults(data){
+  let area=document.getElementById('trainResults');
+  if(!area){
+    area=document.createElement('div');
+    area.id='trainResults';
+    area.className='subpanel';
+    document.querySelector('#home .content').prepend(area);
+  }
+  area.replaceChildren();
+  const heading=document.createElement('h2');
+  heading.textContent='Train search results';
+  area.append(heading);
+  const items=Array.isArray(data?.trains)?data.trains:
+    Array.isArray(data?.items)?data.items:
+    Array.isArray(data?.results)?data.results:null;
+  if(!items){
+    const pre=document.createElement('pre');
+    pre.style.whiteSpace='pre-wrap';
+    pre.textContent=JSON.stringify(data,null,2);
+    area.append(pre);
     return;
   }
-
-  let list=JSON.parse(localStorage.getItem('rvHomeRoutes')||'[]');
-
-  list.unshift({
-    a:a,
-    b:b,
-    d:document.getElementById('date').value,
-    c:document.getElementById('travelClass').value
+  if(!items.length){
+    area.append(document.createTextNode('No trains found for this route and date.'));
+    return;
+  }
+  items.forEach(train=>{
+    const card=document.createElement('div');
+    card.className='result';
+    const info=document.createElement('div');
+    const name=document.createElement('b');
+    name.textContent=(train.name||train.train_name||'Train')+' ('+(train.number||train.train_number||'')+')';
+    const detail=document.createElement('small');
+    detail.textContent=[train.departure,train.arrival,train.duration,train.source?.name,train.destination?.name].filter(Boolean).join(' · ');
+    info.append(name,document.createElement('br'),detail);
+    card.append(info);
+    area.append(card);
   });
+}
 
-  localStorage.setItem('rvHomeRoutes',JSON.stringify(list.slice(0,15)));
-
-  toast('Route saved. Live train results need an authorized data API.');
+async function findTrains(){
+  const fromValue=document.getElementById('from').value.trim();
+  const toValue=document.getElementById('to').value.trim();
+  const from=stationCode(fromValue), to=stationCode(toValue);
+  const date=document.getElementById('date').value;
+  if(!from||!to){toast('Please enter both stations.');return;}
+  if(from===to){toast('From and To stations must be different.');return;}
+  const button=document.querySelector('#home .searchbtn');
+  button.disabled=true;
+  button.textContent='Searching...';
+  try{
+    const params=new URLSearchParams({from,to});
+    if(date)params.set('date',date);
+    const response=await fetch('/api/trains?'+params.toString());
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Train search failed.');
+    showTrainResults(data);
+    toast('Train search completed.');
+  }catch(error){
+    toast(error.message||'Could not search trains.');
+  }finally{
+    button.disabled=false;
+    button.textContent='⌕  Find trains';
+  }
 }
 
 function loadSaved(){
