@@ -44,7 +44,7 @@ export default async (request) => {
   try {
     const upstream = await fetch(upstreamUrl, {
       headers: { "x-api-key": key, "accept": "application/json" },
-      signal: AbortSignal.timeout(25000)
+      signal: AbortSignal.timeout(120000)
     });
     const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
