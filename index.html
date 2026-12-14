@@ -1128,44 +1128,49 @@ function loadSaved(){
 
 function displayApiObject(container,data){
   container.replaceChildren();
-  const obj=data?.data||data?.result||data;
+  const root=data?.data||data?.result||data;
   const title=document.createElement('h3');
-  title.textContent=obj?.train_name||obj?.name||obj?.station?.name||'Railway information';
+  title.textContent=root?.train_name||root?.name||root?.station?.name||'Railway information';
   container.append(title);
-  const fields=[
-    ['Train number',obj?.train_number||obj?.number],
-    ['Status',obj?.status||obj?.running_status||obj?.current_status],
-    ['Current station',obj?.current_station?.name||obj?.current_station||obj?.station_name],
-    ['Delay',obj?.delay||obj?.delay_minutes],
-    ['Expected arrival',obj?.expected_arrival||obj?.eta],
-    ['Last updated',obj?.updated_at||obj?.last_updated]
-  ];
-  fields.forEach(([label,value])=>addDetailLine(container,label,value));
-  const list=Array.isArray(obj?.stations)?obj.stations:
-    Array.isArray(obj?.trains)?obj.trains:
-    Array.isArray(obj?.results)?obj.results:[];
-  if(list.length){
-    const heading=document.createElement('h4');
-    heading.textContent='Details';
-    container.append(heading);
-    list.forEach(item=>{
-      const row=document.createElement('div');
-      row.className='result';
-      const name=document.createElement('b');
-      name.textContent=item.train_name||item.name||item.station_name||item.train_number||item.number||'Train';
-      const details=document.createElement('small');
-      details.textContent=[
-        item.train_number||item.number,
-        item.arrival?'Arrival: '+item.arrival:'',
-        item.departure?'Departure: '+item.departure:'',
-        item.platform?'Platform: '+item.platform:'',
-        item.delay?'Delay: '+item.delay:'',
-        item.status
-      ].filter(Boolean).join(' · ');
-      row.append(name,document.createElement('br'),details);
-      container.append(row);
+
+  function readable(value){
+    if(value===null||value===undefined||value==='')return '';
+    if(typeof value==='object'){
+      if(Array.isArray(value))return value.map(readable).filter(Boolean).join(', ');
+      return Object.entries(value).map(([k,v])=>k.replaceAll('_',' ')+': '+readable(v)).filter(x=>!x.endsWith(': ')).join(' · ');
+    }
+    return String(value);
+  }
+  function addFields(obj,depth=0){
+    if(!obj||typeof obj!=='object'||Array.isArray(obj)||depth>2)return;
+    Object.entries(obj).forEach(([key,value])=>{
+      if(value===null||value===undefined||value==='')return;
+      const label=key.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
+      if(Array.isArray(value)){
+        const heading=document.createElement('h4');
+        heading.textContent=label;
+        container.append(heading);
+        value.forEach((item,index)=>{
+          const row=document.createElement('div');
+          row.className='result';
+          if(item&&typeof item==='object'){
+            const name=document.createElement('b');
+            name.textContent=item.station_name||item.name||item.train_name||item.train_number||item.number||('Item '+(index+1));
+            const details=document.createElement('small');
+            details.textContent=Object.entries(item).filter(([k,v])=>!['station_name','name','train_name','train_number','number'].includes(k)&&v!==null&&v!==undefined&&typeof v!=='object').map(([k,v])=>k.replaceAll('_',' ')+': '+v).join(' · ');
+            row.append(name,document.createElement('br'),details);
+          }else row.textContent=readable(item);
+          container.append(row);
+        });
+      }else if(value&&typeof value==='object'){
+        const heading=document.createElement('h4');
+        heading.textContent=label;
+        container.append(heading);
+        addFields(value,depth+1);
+      }else addDetailLine(container,label,value);
     });
   }
+  addFields(root);
   const raw=document.createElement('details');
   const summary=document.createElement('summary');
   summary.textContent='View complete provider response';
