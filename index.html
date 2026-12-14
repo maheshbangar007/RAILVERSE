@@ -947,7 +947,8 @@ function showTrainResults(data){
   area.append(heading);
   const items=Array.isArray(data?.trains)?data.trains:
     Array.isArray(data?.items)?data.items:
-    Array.isArray(data?.results)?data.results:null;
+    Array.isArray(data?.results)?data.results:
+    Array.isArray(data?.data)?data.data:null;
   if(!items){
     const pre=document.createElement('pre');
     pre.style.whiteSpace='pre-wrap';
@@ -964,15 +965,101 @@ function showTrainResults(data){
     card.className='result';
     const info=document.createElement('div');
     const name=document.createElement('b');
-    name.textContent=(train.name||train.train_name||'Train')+' ('+(train.number||train.train_number||'')+')';
+    const number=String(train.number||train.train_number||train.trainNo||'');
+    name.textContent=(train.name||train.train_name||train.trainName||'Train')+' ('+number+')';
     const detail=document.createElement('small');
-    detail.textContent=[train.departure,train.arrival,train.duration,train.source?.name,train.destination?.name].filter(Boolean).join(' · ');
+    detail.textContent=[
+      train.departure||train.from?.departure,
+      train.arrival||train.to?.arrival,
+      train.duration||train.durationStr,
+      train.source?.name||train.fromStationName,
+      train.destination?.name||train.toStationName
+    ].filter(Boolean).join(' · ');
     info.append(name,document.createElement('br'),detail);
-    card.append(info);
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='searchbtn';
+    button.style.marginTop='10px';
+    button.textContent='View full route & details';
+    button.addEventListener('click',()=>loadTrainSchedule(number,button));
+    card.append(info,button);
     area.append(card);
   });
 }
 
+function addDetailLine(container,label,value){
+  if(value===undefined||value===null||value==='')return;
+  const p=document.createElement('p');
+  const strong=document.createElement('b');
+  strong.textContent=label+': ';
+  p.append(strong,document.createTextNode(Array.isArray(value)?value.join(', '):String(value)));
+  container.append(p);
+}
+
+async function loadTrainSchedule(number,button){
+  if(!number){toast('Train number is not available for this result.');return;}
+  button.disabled=true;
+  button.textContent='Loading route...';
+  try{
+    const response=await fetch('/api/train?number='+encodeURIComponent(number));
+    const payload=await response.json();
+    if(!response.ok)throw new Error(payload.error||'Could not load train details.');
+    const train=payload?.train||payload?.data?.train||payload?.data||payload;
+    const panel=document.createElement('div');
+    panel.className='subpanel';
+    const title=document.createElement('h3');
+    title.textContent=(train.name||train.train_name||train.full_name||'Train')+' ('+(train.number||train.train_number||number)+')';
+    panel.append(title);
+    const source=train.source||{};
+    const destination=train.destination||{};
+    addDetailLine(panel,'From',source.name||source.code);
+    addDetailLine(panel,'Departure',source.departure);
+    addDetailLine(panel,'To',destination.name||destination.code);
+    addDetailLine(panel,'Arrival',destination.arrival);
+    addDetailLine(panel,'Duration',train.duration);
+    addDetailLine(panel,'Distance',train.distance_km?train.distance_km+' km':'');
+    addDetailLine(panel,'Running days',train.run_days||train.run_days_at_source);
+    addDetailLine(panel,'Classes',train.classes);
+    if(train.fares){
+      const fares=Object.entries(train.fares).map(([cls,info])=>cls+': '+(info?.adult??'Fare unavailable')).join(' | ');
+      addDetailLine(panel,'Indicative fares',fares);
+    }
+    const stops=Array.isArray(train.stops)?train.stops:Array.isArray(train.stations)?train.stations:[];
+    const routeTitle=document.createElement('h4');
+    routeTitle.textContent='Full route and stops';
+    panel.append(routeTitle);
+    if(stops.length){
+      stops.forEach(stop=>{
+        const row=document.createElement('div');
+        row.className='result';
+        const stopName=document.createElement('b');
+        stopName.textContent=(stop.seq?stop.seq+'. ':'')+(stop.name||stop.station_name||stop.code||'Station');
+        const times=document.createElement('small');
+        times.textContent=[
+          stop.arrival?'Arr: '+stop.arrival:'',
+          stop.departure?'Dep: '+stop.departure:'',
+          stop.halt_min!==undefined?'Halt: '+stop.halt_min+' min':'',
+          stop.distance_km!==undefined?'Distance: '+stop.distance_km+' km':'',
+          stop.day?'Day '+stop.day:''
+        ].filter(Boolean).join(' · ');
+        row.append(stopName,document.createElement('br'),times);
+        panel.append(row);
+      });
+    }else{
+      addDetailLine(panel,'Route details','The provider did not return stop-by-stop details for this train.');
+    }
+    let existing=document.getElementById('schedule-'+number);
+    if(existing)existing.remove();
+    panel.id='schedule-'+number;
+    button.parentElement.append(panel);
+    panel.scrollIntoView({behavior:'smooth',block:'nearest'});
+  }catch(error){
+    toast(error.message||'Could not load train details.');
+  }finally{
+    button.disabled=false;
+    button.textContent='View full route & details';
+  }
+}
 async function findTrains(){
   const fromValue=document.getElementById('from').value.trim();
   const toValue=document.getElementById('to').value.trim();
