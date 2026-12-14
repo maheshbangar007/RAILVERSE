@@ -601,6 +601,7 @@ main{width:100%;max-width:1800px;margin:auto;overflow:hidden}
   <button class="active" data-page="home" onclick="show('home')">⌂ &nbsp;Overview</button>
   <button data-page="discover" onclick="show('discover')">🚆 &nbsp;Discover trains</button>
   <button data-page="live" onclick="show('live')">◉ &nbsp;Live status</button>
+  <button data-page="station" onclick="show('station')">▤ &nbsp;Station board</button>
   <button data-page="pnr" onclick="show('pnr')">▱ &nbsp;PNR</button>
   <button data-page="journeys" onclick="show('journeys')">♡ &nbsp;My journeys</button>
 </nav>
@@ -802,18 +803,24 @@ main{width:100%;max-width:1800px;margin:auto;overflow:hidden}
       <label>TRAIN NUMBER / NAME</label>
       <input id="trainNo" placeholder="Enter train number or name">
     </div>
-    <button class="searchbtn" style="margin-top:13px" onclick="toast('Live tracking requires a verified live railway data provider.')">
+    <button class="searchbtn" style="margin-top:13px" onclick="trackLiveTrain()">
       Track train →
     </button>
   </div>
+  <div id="liveResults" aria-live="polite"></div>
+</section>
 
-  <div class="result">
-    <div>
-      <b>Live journey map</b><br>
-      <small>Live location and delay details will appear after data integration.</small>
+<section id="station" class="page subpage">
+  <h1>Live station board</h1>
+  <p>Check trains arriving at and departing from a selected station.</p>
+  <div class="subpanel">
+    <div class="field">
+      <label>STATION NAME / CODE</label>
+      <input id="boardStation" list="railStations" placeholder="e.g. Pune (PUNE)" autocomplete="off">
     </div>
-    <span>Awaiting data</span>
+    <button class="searchbtn" style="margin-top:13px" onclick="loadStationBoard()">Show station board →</button>
   </div>
+  <div id="stationBoardResults" aria-live="polite"></div>
 </section>
 
 <!-- PNR -->
@@ -1116,6 +1123,85 @@ function loadSaved(){
     row.append(info,label);
     saved.append(row);
   });
+}
+
+
+function displayApiObject(container,data){
+  container.replaceChildren();
+  const obj=data?.data||data?.result||data;
+  const title=document.createElement('h3');
+  title.textContent=obj?.train_name||obj?.name||obj?.station?.name||'Railway information';
+  container.append(title);
+  const fields=[
+    ['Train number',obj?.train_number||obj?.number],
+    ['Status',obj?.status||obj?.running_status||obj?.current_status],
+    ['Current station',obj?.current_station?.name||obj?.current_station||obj?.station_name],
+    ['Delay',obj?.delay||obj?.delay_minutes],
+    ['Expected arrival',obj?.expected_arrival||obj?.eta],
+    ['Last updated',obj?.updated_at||obj?.last_updated]
+  ];
+  fields.forEach(([label,value])=>addDetailLine(container,label,value));
+  const list=Array.isArray(obj?.stations)?obj.stations:
+    Array.isArray(obj?.trains)?obj.trains:
+    Array.isArray(obj?.results)?obj.results:[];
+  if(list.length){
+    const heading=document.createElement('h4');
+    heading.textContent='Details';
+    container.append(heading);
+    list.forEach(item=>{
+      const row=document.createElement('div');
+      row.className='result';
+      const name=document.createElement('b');
+      name.textContent=item.train_name||item.name||item.station_name||item.train_number||item.number||'Train';
+      const details=document.createElement('small');
+      details.textContent=[
+        item.train_number||item.number,
+        item.arrival?'Arrival: '+item.arrival:'',
+        item.departure?'Departure: '+item.departure:'',
+        item.platform?'Platform: '+item.platform:'',
+        item.delay?'Delay: '+item.delay:'',
+        item.status
+      ].filter(Boolean).join(' · ');
+      row.append(name,document.createElement('br'),details);
+      container.append(row);
+    });
+  }
+  const raw=document.createElement('details');
+  const summary=document.createElement('summary');
+  summary.textContent='View complete provider response';
+  const pre=document.createElement('pre');
+  pre.style.whiteSpace='pre-wrap';
+  pre.style.overflowWrap='anywhere';
+  pre.textContent=JSON.stringify(data,null,2);
+  raw.append(summary,pre);
+  container.append(raw);
+}
+async function trackLiveTrain(){
+  const number=document.getElementById('trainNo').value.trim();
+  if(!/^\d{4,6}$/.test(number)){toast('Enter a valid 4–6 digit train number.');return;}
+  const area=document.getElementById('liveResults');
+  area.textContent='Fetching latest running status...';
+  try{
+    const response=await fetch('/api/live?number='+encodeURIComponent(number));
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Live status lookup failed.');
+    displayApiObject(area,data);
+    toast('Live status loaded.');
+  }catch(error){area.textContent='';toast(error.message||'Live status unavailable.');}
+}
+async function loadStationBoard(){
+  const value=document.getElementById('boardStation').value.trim();
+  const code=stationCode(value);
+  if(!/^[A-Z0-9]{2,6}$/.test(code)){toast('Enter a valid station code or choose a station suggestion.');return;}
+  const area=document.getElementById('stationBoardResults');
+  area.textContent='Loading station board...';
+  try{
+    const response=await fetch('/api/station-board?code='+encodeURIComponent(code));
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Station board lookup failed.');
+    displayApiObject(area,data);
+    toast('Station board loaded.');
+  }catch(error){area.textContent='';toast(error.message||'Station board unavailable.');}
 }
 
 function checkPnr(){
