@@ -886,6 +886,48 @@ function swap(){
   [a.value,b.value]=[b.value,a.value];
 }
 
+
+// Search station names across the API.SH Indian Railways station directory.
+let stationSearchTimer;
+const stationSearchCache = new Map();
+async function loadStationSuggestions(input){
+  const q=input.value.trim();
+  const list=document.getElementById('railStations');
+  if(q.length<2)return;
+  if(stationSearchCache.has(q)){renderStationOptions(stationSearchCache.get(q));return;}
+  try{
+    const response=await fetch('/api/stations?q='+encodeURIComponent(q));
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Station lookup failed.');
+    const stations=Array.isArray(data?.stations)?data.stations:
+      Array.isArray(data?.data)?data.data:
+      Array.isArray(data?.results)?data.results:[];
+    stationSearchCache.set(q,stations);
+    renderStationOptions(stations);
+  }catch(error){
+    toast(error.message||'Station suggestions unavailable.');
+  }
+}
+function renderStationOptions(stations){
+  const list=document.getElementById('railStations');
+  list.replaceChildren();
+  stations.forEach(station=>{
+    const code=station.code||station.station_code;
+    const name=station.name||station.station_name;
+    if(!code||!name)return;
+    const option=document.createElement('option');
+    option.value=name+' ('+code+')';
+    list.append(option);
+  });
+}
+['from','to'].forEach(id=>{
+  const input=document.getElementById(id);
+  input.addEventListener('input',()=>{
+    clearTimeout(stationSearchTimer);
+    stationSearchTimer=setTimeout(()=>loadStationSuggestions(input),300);
+  });
+});
+
 function stationCode(value){
   const match=value.match(/\(([A-Za-z0-9]{2,6})\)/);
   return match ? match[1].toUpperCase() : value.trim().toUpperCase();
